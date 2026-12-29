@@ -5,6 +5,7 @@
 | 파일 | 하는 일 |
 |---|---|
 | `game.pack` | 게임 전체를 한 덩어리로 묶은 것 |
+| `game.json` | 묶음의 번호, 크기, 지문. 서버가 새 판인지 볼 때 씀 |
 | `server.mjs` | 게임을 내주고, 같은 방 번호끼리 이어 주는 서버 |
 | `package.json`, `package-lock.json` | 설치 목록(`ws` 하나) |
 | `render.yaml` | Render에 올릴 때 읽는 설정 |
@@ -19,7 +20,11 @@
 
 ### 새 판으로 바꾸기
 
-이 가지에 새 묶음이 올라온 뒤에도 게임이 그대로면, Render의 이 서비스 화면에서 **Manual Deploy > Deploy latest commit**을 누릅니다. 저절로 바뀌게 하려면 서비스의 **Settings > Build & Deploy**에서 GitHub 저장소를 이어 주세요.
+게임 파일은 손댈 것이 없습니다. 서버가 켜질 때와 켜져 있는 동안 3분마다 이 가지의 `game.json`을 보고, 번호가 더 높은 묶음이 있으면 스스로 받아 바꿉니다. 크기와 지문(sha256)이 맞지 않으면 쓰던 판을 그대로 씁니다. 끄려면 환경 변수 `PULL_FROM`을 `off`로 둡니다.
+
+서버 코드(`server.mjs`)가 바뀐 때만 Render의 이 서비스 화면에서 **Manual Deploy > Deploy latest commit**을 누릅니다.
+
+지금 어떤 판인지는 주소 뒤에 `/version`을 붙여 봅니다.
 
 ### 잘 이어지는지 보기
 
