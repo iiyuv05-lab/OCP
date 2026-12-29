@@ -15,8 +15,15 @@ const TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=u
 const PK=fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)),'game.pack')),HL=PK.readUInt32BE(0),BASE=4+HL,LIST=new Map(JSON.parse(PK.subarray(4,BASE)).map(([n,o,l])=>[n,[o,l]])),VER=createHash('sha1').update(PK).digest('hex').slice(0,10);
 const cache=new Map();
 function file(p){let f=cache.get(p);if(f)return f;const e=LIST.get(p);if(!e)return null;const b=PK.subarray(BASE+e[0],BASE+e[0]+e[1]);f={b,z:ZIP.test(p)?zlib.gzipSync(b,{level:9}):null,t:TYPE[path.extname(p)]||'application/octet-stream',e:`"${VER}-${e[0].toString(36)}"`};cache.set(p,f);return f}
+// 연결 확인: 같은 방에 두 사람이 들어온 것처럼 이어 보고, 서로의 말이 닿는지 봄
+const CHECK=`<!doctype html><meta name=viewport content="width=device-width"><title>연결 확인</title><body style="font:18px/1.6 sans-serif;padding:24px"><h1 style="font-size:24px">제주 라이프 한림 연결 확인</h1><p id=o>확인하는 중</p><script>
+const u=(location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws?room=check'+Math.random().toString(36).slice(2,7),o=document.getElementById('o'),t=Date.now(),a=new WebSocket(u);let ok=0;
+a.onopen=()=>{a.send(JSON.stringify({n:'가'}));const b=new WebSocket(u);b.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='s'&&m.l.length&&m.l[0][1].n=='가')b.send(JSON.stringify({n:'나'}))}};
+a.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='u'&&m.d.n=='나'){ok=1;o.textContent='방 연결이 잘 돼요. 둘이 서로를 봤어요('+(Date.now()-t)+'ms)';a.close()}};
+setTimeout(()=>{if(!ok)o.textContent='방 연결이 안 돼요'},9000)<\/script>`;
 const srv=http.createServer((q,r)=>{
   if(q.url=='/healthz'){r.writeHead(200);return r.end('ok')}
+  if(q.url=='/check'){r.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return r.end(CHECK)}
   if(q.method!='GET'&&q.method!='HEAD'){r.writeHead(405);return r.end()}
   let p;try{p=decodeURIComponent(q.url.split('?')[0])}catch{r.writeHead(400);return r.end()}
   if(p.endsWith('/'))p+='index.html';
