@@ -1,0 +1,11 @@
+# Render가 읽는 설정. 무료, 싱가포르(한국에서 가장 가까운 곳)
+services:
+  - type: web
+    name: jeju-life-hallim
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit

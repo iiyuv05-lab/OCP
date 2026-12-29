@@ -1,0 +1,1 @@
+{"name":"jeju-life-hallim","version":"1.0.0","private":true,"type":"module","description":"제주 라이프 한림 웹 게임판","scripts":{"start":"node server.mjs"},"engines":{"node":">=18"},"dependencies":{"ws":"^8.18.0"}}
