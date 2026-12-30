@@ -8,7 +8,7 @@ import {createHash,randomBytes,hkdfSync,createCipheriv,createDecipheriv} from 'n
 import {fileURLToPath} from 'node:url';
 import {WebSocketServer} from 'ws';
 const PORT=+process.env.PORT||8080;
-const MAX={room:+process.env.ROOM_MAX||6,rooms:500,ip:12,bytes:6000,rate:45};
+const MAX={room:+process.env.ROOM_MAX||6,plaza:12,rooms:500,ip:12,bytes:6000,rate:45};
 const TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg','.woff2':'font/woff2','.webmanifest':'application/manifest+json; charset=utf-8'},ZIP=/\.(html|js|css|json|webmanifest)$/;
 // ---------- 파일
 // game.pack: 앞 4바이트는 목록 길이, 다음은 목록(이름, 시작, 길이), 그 뒤가 파일들
@@ -77,7 +77,7 @@ async function api(q,r){const u=new URL(q.url,'http://x'),p=u.pathname,C=cookies
   if(p=='/api/auth/providers')return J(r,200,{providers:[{id:'google',enabled:!!(GID&&GSEC)},{id:'naver',enabled:false},{id:'apple',enabled:false}],move:true});
   if(p=='/api/auth/me')return J(r,200,ok?{ok:true,name:ok.n,p:ok.p,save:!!ok.d}:{ok:false});
   if(p=='/api/auth/start/google'){if(!KEY||!GID)return go(r,'/?auth_error=unavailable');const st=randomBytes(18).toString('base64url'),v=randomBytes(32).toString('base64url'),no=randomBytes(18).toString('base64url'),rm=(u.searchParams.get('room')||'').toLowerCase();return go(r,GU.auth+'?'+new URLSearchParams({client_id:GID,redirect_uri:home(q)+'/api/auth/callback/google',response_type:'code',scope:'openid profile '+DSC,access_type:'offline',prompt:'consent',include_granted_scopes:'false',state:st,nonce:no,code_challenge:createHash('sha256').update(v).digest('base64url'),code_challenge_method:'S256'}),ck('jl_o',seal({st,v,no,rm:/^[a-z0-9]{4,12}$/.test(rm)?rm:'',x:Date.now()+6e5}),600))}
-  if(p=='/api/auth/callback/google'){const o=KEY&&C.jl_o?unseal(C.jl_o):null,bk=(e,c=[])=>go(r,'/?'+(e?'auth_error='+e:'signed=1')+(o?.rm?'#'+o.rm:''),[ck('jl_o','',0),...c]);if(!o||o.x<Date.now()||o.st!=u.searchParams.get('state'))return bk('expired');if(u.searchParams.get('error'))return bk('cancelled');
+  if(p=='/api/auth/callback/google'){const o=KEY&&C.jl_o?unseal(C.jl_o):null,bk=(e,c=[])=>go(r,'/?'+(e?'auth_error='+e:'signed=1')+(o?.rm?'#r-'+o.rm:''),[ck('jl_o','',0),...c]);if(!o||o.x<Date.now()||o.st!=u.searchParams.get('state'))return bk('expired');if(u.searchParams.get('error'))return bk('cancelled');
     const t=await fetch(GU.token,form({client_id:GID,client_secret:GSEC,code:u.searchParams.get('code')||'',code_verifier:o.v,redirect_uri:home(q)+'/api/auth/callback/google',grant_type:'authorization_code'}));if(!t.ok)return bk('provider');const j=await t.json();let c;try{c=JSON.parse(Buffer.from(j.id_token.split('.')[1],'base64url'))}catch{return bk('provider')}
     if(!['https://accounts.google.com','accounts.google.com'].includes(c.iss)||c.aud!=GID||c.exp*1e3<Date.now()||c.nonce!=o.no||!j.refresh_token)return bk('provider');
     return bk('',[ck('jl_s',seal({p:'google',n:String(c.given_name||c.name||'').slice(0,20),u:createHash('sha256').update('google|'+c.sub).digest('base64url').slice(0,22),r:j.refresh_token,d:(j.scope||'').includes(DSC)?1:0,x:Date.now()+90*DAY}),90*86400)])}
@@ -124,7 +124,7 @@ srv.on('upgrade',(q,s,h)=>{
 const send=(w,o)=>{if(w.readyState==1&&w.bufferedAmount<262144)w.send(o)};
 function join(w,room,ip){
   let R=rooms.get(room);if(!R)rooms.set(room,R=new Map());
-  if(R.size>=MAX.room){send(w,'{"t":"full"}');return w.close(4001,'full')}
+  if(R.size>=(/^hallim\d$/.test(room)?MAX.plaza:MAX.room)){send(w,'{"t":"full"}');return w.close(4001,'full')}
   const id='p'+(nid++).toString(36);ips.set(ip,(ips.get(ip)||0)+1);const me={w,d:null};
   send(w,JSON.stringify({t:'s',n:G.n,l:[...R].filter(([,v])=>v.d).map(([k,v])=>[k,v.d])}));R.set(id,me);
   let n=0,t0=Date.now();w.alive=true;w.on('pong',()=>{w.alive=true});
