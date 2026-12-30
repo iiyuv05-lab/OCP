@@ -21,9 +21,9 @@ function file(p){const g=G;let f=g.cache.get(p);if(f)return f;const e=g.list.get
 // 크기와 지문(sha256)이 맞지 않거나 받다가 끊기면 쓰던 판을 그대로 씀. 끄려면 환경 변수 PULL_FROM=off
 const SRC=process.env.PULL_FROM||'https://raw.githubusercontent.com/iiyuv05-lab/OCP/jeju-life-web',SRV=2,BIG=60e6,EVERY=+process.env.PULL_EVERY||18e4,pull={t:0,s:'아직'};
 async function grab(u,max){const r=await fetch(u,{signal:AbortSignal.timeout(6e4),redirect:'error',headers:{'cache-control':'no-cache'}});if(!r.ok)throw new Error('응답 '+r.status);const C=[];let n=0;for await(const c of r.body){n+=c.length;if(n>max)throw new Error('너무 커요');C.push(c)}return Buffer.concat(C)}
-async function fresh(){if(SRC=='off'||pull.on)return;pull.on=1;try{const m=JSON.parse(await grab(SRC+'/game.json?'+Math.floor(Date.now()/EVERY),4e3));
+async function fresh(){if(SRC=='off'||pull.on)return;pull.on=1;try{const m=JSON.parse(await grab(SRC+'/game.json?'+(pull.bad?Date.now():Math.floor(Date.now()/EVERY)),4e3));
   if(!Number.isSafeInteger(m.n)||!/^[0-9a-f]{64}$/.test(m.sha256)||!(m.bytes>0&&m.bytes<BIG))throw new Error('안내가 이상해요');
-  if(m.n<=G.n)pull.s='최신';else if(m.srv>SRV)pull.s='서버를 새로 올려야 해요';else{const b=await grab(SRC+'/game.pack?'+m.n,m.bytes);if(b.length!=m.bytes||createHash('sha256').update(b).digest('hex')!=m.sha256)throw new Error('지문이 달라요');G=open(b,{n:m.n,at:String(m.at||'').slice(0,40)},'받아 온 판');pull.s='새로 받음';console.log(`새 판 ${m.n}`);for(const w of wss.clients)send(w,JSON.stringify({t:'v',n:m.n}))}}catch(e){pull.s='못 받음: '+(e?.message||e)}pull.on=0;pull.t=Date.now()}
+  if(m.n<=G.n)pull.s='최신';else if(m.srv>SRV)pull.s='서버를 새로 올려야 해요';else{const b=await grab(SRC+'/'+(/^game-\d{6,12}\.pack$/.test(m.pack||'')?m.pack:'game.pack')+'?'+m.n+(pull.bad?'.'+Date.now():''),m.bytes);if(b.length!=m.bytes||createHash('sha256').update(b).digest('hex')!=m.sha256)throw new Error('지문이 달라요');G=open(b,{n:m.n,at:String(m.at||'').slice(0,40)},'받아 온 판');pull.s='새로 받음';console.log(`새 판 ${m.n}`);for(const w of wss.clients)send(w,JSON.stringify({t:'v',n:m.n}))}pull.bad=0}catch(e){pull.s='못 받음: '+(e?.message||e);pull.bad=(pull.bad||0)+1;if(pull.bad<12)setTimeout(fresh,Math.min(6e4,1500*pull.bad**1.6)).unref()}pull.on=0;pull.t=Date.now()}
 // 연결 확인: 같은 방에 두 사람이 들어온 것처럼 이어 보고, 서로의 말이 닿는지 봄
 const CHECK=`<!doctype html><meta name=viewport content="width=device-width"><title>연결 확인</title><body style="font:18px/1.6 sans-serif;padding:24px"><h1 style="font-size:24px">제주 라이프 연결 확인</h1><p id=o>확인하는 중</p><p id=v></p><script>
 fetch('/version').then(r=>r.json()).then(v=>{document.getElementById('v').textContent='지금 판 '+v.n+' ('+v.at+'), '+v.from+'. 새 판 확인: '+v.pull});
@@ -133,8 +133,8 @@ function join(w,room,ip){
   w.on('close',out);w.on('error',()=>{try{w.terminate()}catch{}out()});
 }
 setInterval(()=>{for(const w of wss.clients){if(!w.alive){w.terminate();continue}w.alive=false;w.ping()}},25000).unref();
-// 막 깨어났을 때는 새 판을 먼저 받아 보고 문을 엶(길어도 12초). 옛 판과 새 판의 파일이 섞이지 않게
-await Promise.race([fresh(),new Promise(f=>setTimeout(f,12e3))]);
+// 막 깨어났을 때는 새 판을 먼저 받아 보고 문을 엶(길어도 20초). 못 받으면 조금씩 띄워 다시 받아 봄. 옛 판과 새 판의 파일이 섞이지 않게
+await Promise.race([(async()=>{for(let i=0;i<5;i++){await fresh();if(!pull.bad)return;await new Promise(f=>setTimeout(f,1200))}})(),new Promise(f=>setTimeout(f,2e4))]);
 srv.listen(PORT,()=>{console.log(`제주 라이프: http://localhost:${PORT}`);process.send?.({t:'up'})});
 setInterval(fresh,EVERY).unref();
 // 지킴이에게 지금 몇 명인지 알려 줌. 지킴이가 사라지면 함께 꺼짐
