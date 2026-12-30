@@ -62,3 +62,12 @@ cloudflared tunnel --url http://localhost:8080
 - 주소가 바뀌면 진행 기록이 이어지지 않습니다. Claude에서 하던 기록도 옮겨지지 않습니다.
 - 실제 날씨와 바다: [Open-Meteo](https://open-meteo.com/)의 예보값(CC BY 4.0). 게임을 연 사람의 브라우저가 한림 한 점의 값을 바로 받습니다. 무료 조건은 돈을 벌지 않는 쓰임이고, 물놀이와 뱃일 판단에 쓰면 안 됩니다.
 - 지도 자료: © OpenStreetMap 기여자, Overture Maps, Copernicus. 게임 화면의 출처 표시를 지우지 마세요.
+
+## 켜고 끌 수 있는 것 (Render의 Environment에서, 만든 사람만)
+
+| 이름 | 하는 일 |
+| --- | --- |
+| `AUTH_GOOGLE_CLIENT_ID`, `AUTH_GOOGLE_CLIENT_SECRET` | Google 로그인. 둘 다 있으면 로그인 단추가 켜짐. 돌아올 주소는 `https://jeju-life-hallim.onrender.com/api/auth/callback/google` |
+| `SAY_WEBHOOK` | 게임 안 ‘개발자에게’로 온 글을 알림으로 받을 주소(디스코드, 슬랙, 구글 챗). 없으면 Render의 Logs에만 `건의`로 시작하는 줄로 남음 |
+
+열쇠와 주소는 이 저장소에 적지 않아요.

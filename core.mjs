@@ -1,15 +1,15 @@
-// 제주 라이프 한림 웹 게임판: 파일을 내주고, 같은 방 번호끼리 자리와 놀이 상태를 이어 줌
-// 아무것도 저장하지 않음. server.mjs(지킴이)가 켜 줌. 켜기: npm install && npm start  (주소는 http://localhost:8080)
+// 제주 라이프 웹 게임판: 파일을 내주고, 같은 방 번호끼리 자리와 놀이 상태를 이어 줌
+// 서버에는 아무것도 남기지 않음. server.mjs(지킴이)가 켜 줌. 켜기: npm install && npm start  (주소는 http://localhost:8080)
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import {createHash} from 'node:crypto';
+import {createHash,randomBytes,hkdfSync,createCipheriv,createDecipheriv} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {WebSocketServer} from 'ws';
 const PORT=+process.env.PORT||8080;
 const MAX={room:+process.env.ROOM_MAX||6,rooms:500,ip:12,bytes:6000,rate:45};
-const TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg','.woff2':'font/woff2'},ZIP=/\.(html|js|css|json)$/;
+const TYPE={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp3':'audio/mpeg','.woff2':'font/woff2','.webmanifest':'application/manifest+json; charset=utf-8'},ZIP=/\.(html|js|css|json|webmanifest)$/;
 // ---------- 파일
 // game.pack: 앞 4바이트는 목록 길이, 다음은 목록(이름, 시작, 길이), 그 뒤가 파일들
 const HERE=process.env.APP_DIR||path.dirname(fileURLToPath(import.meta.url));
@@ -25,16 +25,66 @@ async function fresh(){if(SRC=='off'||pull.on)return;pull.on=1;try{const m=JSON.
   if(!Number.isSafeInteger(m.n)||!/^[0-9a-f]{64}$/.test(m.sha256)||!(m.bytes>0&&m.bytes<BIG))throw new Error('안내가 이상해요');
   if(m.n<=G.n)pull.s='최신';else if(m.srv>SRV)pull.s='서버를 새로 올려야 해요';else{const b=await grab(SRC+'/game.pack?'+m.n,m.bytes);if(b.length!=m.bytes||createHash('sha256').update(b).digest('hex')!=m.sha256)throw new Error('지문이 달라요');G=open(b,{n:m.n,at:String(m.at||'').slice(0,40)},'받아 온 판');pull.s='새로 받음';console.log(`새 판 ${m.n}`);for(const w of wss.clients)send(w,JSON.stringify({t:'v',n:m.n}))}}catch(e){pull.s='못 받음: '+(e?.message||e)}pull.on=0;pull.t=Date.now()}
 // 연결 확인: 같은 방에 두 사람이 들어온 것처럼 이어 보고, 서로의 말이 닿는지 봄
-const CHECK=`<!doctype html><meta name=viewport content="width=device-width"><title>연결 확인</title><body style="font:18px/1.6 sans-serif;padding:24px"><h1 style="font-size:24px">제주 라이프 한림 연결 확인</h1><p id=o>확인하는 중</p><p id=v></p><script>
+const CHECK=`<!doctype html><meta name=viewport content="width=device-width"><title>연결 확인</title><body style="font:18px/1.6 sans-serif;padding:24px"><h1 style="font-size:24px">제주 라이프 연결 확인</h1><p id=o>확인하는 중</p><p id=v></p><script>
 fetch('/version').then(r=>r.json()).then(v=>{document.getElementById('v').textContent='지금 판 '+v.n+' ('+v.at+'), '+v.from+'. 새 판 확인: '+v.pull});
 const u=(location.protocol=='https:'?'wss://':'ws://')+location.host+'/ws?room=check'+Math.random().toString(36).slice(2,7),o=document.getElementById('o'),t=Date.now(),a=new WebSocket(u);let ok=0;
 a.onopen=()=>{a.send(JSON.stringify({n:'가'}));const b=new WebSocket(u);b.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='s'&&m.l.length&&m.l[0][1].n=='가')b.send(JSON.stringify({n:'나'}))}};
 a.onmessage=e=>{const m=JSON.parse(e.data);if(m.t=='u'&&m.d.n=='나'){ok=1;o.textContent='방 연결이 잘 돼요. 둘이 서로를 봤어요('+(Date.now()-t)+'ms)';a.close()}};
 setTimeout(()=>{if(!ok)o.textContent='방 연결이 안 돼요'},9000)<\/script>`;
+// ---------- 계정
+// 저장소를 따로 두지 않음. 구글로 로그인하면 기록은 그 사람 구글 드라이브의 ‘앱 전용 칸’(이 게임만 볼 수 있음)에 둠
+// 받는 것: 구글이 준 이름과 식별 번호뿐. 이메일은 청하지 않음. 이어 주는 열쇠는 암호로 잠가 그 사람 브라우저의 쿠키에만 둠
+// 켜기: Render 환경 변수 AUTH_GOOGLE_CLIENT_ID, AUTH_GOOGLE_CLIENT_SECRET. 돌아올 주소는 https://<주소>/api/auth/callback/google
+// 네이버와 Apple은 자리만 있음. 기록 둘 곳이 정해지면 이어 붙임
+const E=process.env,GID=E.AUTH_GOOGLE_CLIENT_ID||'',GSEC=E.AUTH_GOOGLE_CLIENT_SECRET||'',TB=E.NODE_ENV=='test'?E.AUTH_TEST_BASE||'':'';
+const GU={auth:TB?TB+'/auth':'https://accounts.google.com/o/oauth2/v2/auth',token:TB?TB+'/token':'https://oauth2.googleapis.com/token',revoke:TB?TB+'/revoke':'https://oauth2.googleapis.com/revoke',drive:TB||'https://www.googleapis.com'};
+const DSC='https://www.googleapis.com/auth/drive.appdata',SAVE='jeju-life.json',DAY=864e5,BODY=3e5;
+const KEY=GSEC?Buffer.from(hkdfSync('sha256',E.AUTH_SECRET||GSEC,'jeju-life','cookie-v1',32)):null;
+const seal=o=>{const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',KEY,iv),b=Buffer.concat([c.update(JSON.stringify(o)),c.final()]);return Buffer.concat([iv,c.getAuthTag(),b]).toString('base64url')};
+const unseal=s=>{try{const b=Buffer.from(s,'base64url'),d=createDecipheriv('aes-256-gcm',KEY,b.subarray(0,12));d.setAuthTag(b.subarray(12,28));return JSON.parse(Buffer.concat([d.update(b.subarray(28)),d.final()]))}catch{return null}};
+const cookies=q=>Object.fromEntries((q.headers.cookie||'').split(';').map(c=>{const i=c.indexOf('=');return[c.slice(0,i).trim(),c.slice(i+1).trim()]}));
+const ck=(n,v,age)=>`${n}=${v}; Path=/api; Max-Age=${age}; HttpOnly; SameSite=Lax${TB?'':'; Secure'}`;
+const home=q=>TB?`http://${q.headers.host}`:'https://'+(q.headers['x-forwarded-host']||q.headers.host);
+const J=(r,c,o,h={})=>{r.writeHead(c,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff',...h});r.end(JSON.stringify(o))};
+const go=(r,u,c)=>{r.writeHead(302,{location:u,'cache-control':'no-store','referrer-policy':'no-referrer',...(c?{'set-cookie':c}:{})});r.end()};
+const body=(q,max)=>new Promise((ok,no)=>{const C=[];let n=0;q.on('data',c=>{n+=c.length;if(n>max){no(new Error('big'));q.destroy()}else C.push(c)});q.on('end',()=>ok(Buffer.concat(C)));q.on('error',no)});
+// 같은 화면에서 온 것만 받음
+const mine=q=>{const s=q.headers['sec-fetch-site'];if(s&&s!='same-origin')return false;const o=q.headers.origin;try{return!!o&&[q.headers.host,q.headers['x-forwarded-host']].includes(new URL(o).host)}catch{return false}};
+const form=o=>({method:'POST',headers:{'content-type':'application/x-www-form-urlencoded'},body:new URLSearchParams(o),signal:AbortSignal.timeout(15e3)});
+const acc=new Map();// 짧은 접근 열쇠는 기억에만(한 시간)
+async function access(s){const k=createHash('sha256').update(s.r).digest('base64url'),a=acc.get(k);if(a&&a.x>Date.now()+6e4)return a.t;const r=await fetch(GU.token,form({client_id:GID,client_secret:GSEC,refresh_token:s.r,grant_type:'refresh_token'}));if(!r.ok){const e=new Error('signed_out');e.code=r.status<500?401:502;throw e}const j=await r.json();if(acc.size>500)acc.clear();acc.set(k,{t:j.access_token,x:Date.now()+(j.expires_in||3600)*1e3});return j.access_token}
+async function drive(s,p,o={}){const t=await access(s),r=await fetch(GU.drive+p,{...o,headers:{authorization:'Bearer '+t,...o.headers},signal:AbortSignal.timeout(2e4)});if(!r.ok){const e=new Error('drive '+r.status);e.code=r.status==401||r.status==403?403:502;throw e}return r}
+const find=async s=>(await(await drive(s,`/drive/v3/files?spaces=appDataFolder&fields=files(id,modifiedTime)&q=${encodeURIComponent(`name='${SAVE}'`)}&orderBy=modifiedTime%20desc&pageSize=1`)).json()).files?.[0];
+// 다른 기기로 옮기기: 번호 여덟 자리. 10분 안에 한 번만 꺼낼 수 있고 기억에만 있음
+const said=[],HOOK=/^https:\/\//.test(process.env.SAY_WEBHOOK||'')?process.env.SAY_WEBHOOK:'',KD={idea:'건의',fix:'고칠 것',stop:'멈춤, 튕김',good:'좋았던 점'};
+// 게임에서 온 건의: 서버 기록(Render의 Logs)에 한 줄로 남기고, SAY_WEBHOOK(디스코드, 슬랙, 구글 챗)이 있으면 알림도 보냄. 주소(IP)와 이름은 남기지 않음
+const say=async v=>{const S=(x,n)=>String(x??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'').slice(0,n),c=v.c&&typeof v.c=='object'?v.c:null,m={id:S(v.id,24),k:KD[v.k]?v.k:'idea',t:S(v.t,600).trim()};if(m.t.length<2||!/^[a-z0-9]{6,24}$/.test(m.id))throw Object.assign(new Error('bad'),{code:400});if(said.includes(m.id))return;if(c)m.c={at:S(c.at,40),xy:S(c.xy,40),scr:S(c.scr,40),ua:S(c.ua,30),low:c.low?1:0,lv:+c.lv||0,err:(Array.isArray(c.err)?c.err:[]).slice(0,5).map(e=>S(e,160))};if(HOOK){const tx=`[제주 라이프] ${KD[m.k]}\n${m.t}`+(m.c?`\n(${[m.c.at,m.c.scr,m.c.ua,...m.c.err].filter(Boolean).join(', ')})`:''),dc=/discord(app)?\.com$/.test(new URL(HOOK).hostname);const r=await fetch(HOOK,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(dc?{content:tx.slice(0,1900),allowed_mentions:{parse:[]}}:{text:tx}),signal:AbortSignal.timeout(8e3)}).catch(()=>null);if(!r?.ok)console.log('건의 알림을 못 보냄')}console.log('건의 '+JSON.stringify(m));said.push(m.id);if(said.length>500)said.shift()};
+const moves=new Map(),hits=new Map(),AL='ABCDEFGHJKMNPQRSTUVWXYZ23456789';setInterval(()=>{const n=Date.now();for(const[k,v]of moves)if(v.x<n)moves.delete(k);for(const[k,v]of hits)if(v.t<n-6e4)hits.delete(k)},3e4).unref();
+const many=(q,max)=>{const ip=(q.headers['x-forwarded-for']||'').split(',')[0].trim()||q.socket.remoteAddress,h=hits.get(ip)||{t:Date.now(),n:0};if(Date.now()-h.t>6e4){h.t=Date.now();h.n=0}h.n++;hits.set(ip,h);return h.n>max};
+async function api(q,r){const u=new URL(q.url,'http://x'),p=u.pathname,C=cookies(q),me=KEY&&C.jl_s?unseal(C.jl_s):null,ok=me&&me.x>Date.now()?me:null;try{
+  if(p=='/api/auth/providers')return J(r,200,{providers:[{id:'google',enabled:!!(GID&&GSEC)},{id:'naver',enabled:false},{id:'apple',enabled:false}],move:true});
+  if(p=='/api/auth/me')return J(r,200,ok?{ok:true,name:ok.n,p:ok.p,save:!!ok.d}:{ok:false});
+  if(p=='/api/auth/start/google'){if(!KEY||!GID)return go(r,'/?auth_error=unavailable');const st=randomBytes(18).toString('base64url'),v=randomBytes(32).toString('base64url'),no=randomBytes(18).toString('base64url'),rm=(u.searchParams.get('room')||'').toLowerCase();return go(r,GU.auth+'?'+new URLSearchParams({client_id:GID,redirect_uri:home(q)+'/api/auth/callback/google',response_type:'code',scope:'openid profile '+DSC,access_type:'offline',prompt:'consent',include_granted_scopes:'false',state:st,nonce:no,code_challenge:createHash('sha256').update(v).digest('base64url'),code_challenge_method:'S256'}),ck('jl_o',seal({st,v,no,rm:/^[a-z0-9]{4,12}$/.test(rm)?rm:'',x:Date.now()+6e5}),600))}
+  if(p=='/api/auth/callback/google'){const o=KEY&&C.jl_o?unseal(C.jl_o):null,bk=(e,c=[])=>go(r,'/?'+(e?'auth_error='+e:'signed=1')+(o?.rm?'#'+o.rm:''),[ck('jl_o','',0),...c]);if(!o||o.x<Date.now()||o.st!=u.searchParams.get('state'))return bk('expired');if(u.searchParams.get('error'))return bk('cancelled');
+    const t=await fetch(GU.token,form({client_id:GID,client_secret:GSEC,code:u.searchParams.get('code')||'',code_verifier:o.v,redirect_uri:home(q)+'/api/auth/callback/google',grant_type:'authorization_code'}));if(!t.ok)return bk('provider');const j=await t.json();let c;try{c=JSON.parse(Buffer.from(j.id_token.split('.')[1],'base64url'))}catch{return bk('provider')}
+    if(!['https://accounts.google.com','accounts.google.com'].includes(c.iss)||c.aud!=GID||c.exp*1e3<Date.now()||c.nonce!=o.no||!j.refresh_token)return bk('provider');
+    return bk('',[ck('jl_s',seal({p:'google',n:String(c.given_name||c.name||'').slice(0,20),u:createHash('sha256').update('google|'+c.sub).digest('base64url').slice(0,22),r:j.refresh_token,d:(j.scope||'').includes(DSC)?1:0,x:Date.now()+90*DAY}),90*86400)])}
+  if(q.method=='POST'||q.method=='PUT'){if(!mine(q))return J(r,403,{e:'origin'});
+    if(p=='/api/auth/logout')return J(r,200,{ok:true},{'set-cookie':ck('jl_s','',0)});
+    // 끊기: 드라이브의 기록을 지우고, 구글에 준 허락도 거둠
+    if(p=='/api/auth/leave'){if(!ok)return J(r,401,{e:'signed_out'});if(ok.d)try{const f=await find(ok);if(f)await drive(ok,'/drive/v3/files/'+f.id,{method:'DELETE'})}catch{}await fetch(GU.revoke,form({token:ok.r})).catch(()=>{});return J(r,200,{ok:true},{'set-cookie':ck('jl_s','',0)})}
+    if(p=='/api/save'){if(!ok)return J(r,401,{e:'signed_out'});const b=await body(q,BODY);JSON.parse(b);const f=await find(ok);if(f)await drive(ok,`/upload/drive/v3/files/${f.id}?uploadType=media`,{method:'PATCH',headers:{'content-type':'application/json'},body:b});else{const m='jl'+randomBytes(9).toString('hex');await drive(ok,'/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{'content-type':'multipart/related; boundary='+m},body:`--${m}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({name:SAVE,parents:['appDataFolder']})}\r\n--${m}\r\ncontent-type: application/json\r\n\r\n${b}\r\n--${m}--`})}return J(r,200,{ok:true,at:Date.now()})}
+    if(p=='/api/say'){if(many(q,8))return J(r,429,{e:'many'});await say(JSON.parse(await body(q,6e3)));return J(r,200,{ok:true})}
+    if(p=='/api/move'){if(many(q,8))return J(r,429,{e:'many'});if(moves.size>=300)return J(r,503,{e:'full'});const b=await body(q,1e5);JSON.parse(b);let k;do k=[...randomBytes(8)].map(n=>AL[n%AL.length]).join('');while(moves.has(k));moves.set(k,{b,x:Date.now()+6e5});return J(r,200,{code:k,min:10})}
+    return J(r,404,{e:'none'})}
+  if(p=='/api/save'){if(!ok)return J(r,401,{e:'signed_out'});const f=await find(ok);if(!f)return J(r,200,{none:true});const b=Buffer.from(await(await drive(ok,`/drive/v3/files/${f.id}?alt=media`)).arrayBuffer());r.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});return r.end(b)}
+  const m=/^\/api\/move\/([A-Z2-9]{8})$/.exec(p.toUpperCase().replace('/API/MOVE/','/api/move/'));if(m){if(many(q,12))return J(r,429,{e:'many'});const v=moves.get(m[1]);if(!v||v.x<Date.now())return J(r,404,{e:'none'});moves.delete(m[1]);r.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});return r.end(v.b)}
+  return J(r,404,{e:'none'})}catch(e){const c=e.message=='big'?413:e.code||(e instanceof SyntaxError?400:502);if(!r.headersSent)J(r,c,{e:c==401?'signed_out':c==403?'scope':c==413?'big':'later'},c==401?{'set-cookie':ck('jl_s','',0)}:{})}}
 const srv=http.createServer((q,r)=>{
   if(q.url=='/healthz'){r.writeHead(200);return r.end('ok')}
   if(q.url=='/version'){r.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});return r.end(JSON.stringify({n:G.n,at:G.at,from:G.from,files:G.list.size,server:SRV,code:(process.env.CODE_SHA||'').slice(0,8),pull:pull.s,checked:pull.t?new Date(pull.t).toISOString():null}))}
   if(q.url=='/check'){r.writeHead(200,{'content-type':'text/html; charset=utf-8','cache-control':'no-store'});return r.end(CHECK)}
+  if(q.url.startsWith('/api/'))return api(q,r);
   if(q.method!='GET'&&q.method!='HEAD'){r.writeHead(405);return r.end()}
   let p;try{p=decodeURIComponent(q.url.split('?')[0])}catch{r.writeHead(400);return r.end()}
   if(p.endsWith('/'))p+='index.html';
@@ -72,7 +122,7 @@ function join(w,room,ip){
 setInterval(()=>{for(const w of wss.clients){if(!w.alive){w.terminate();continue}w.alive=false;w.ping()}},25000).unref();
 // 막 깨어났을 때는 새 판을 먼저 받아 보고 문을 엶(길어도 12초). 옛 판과 새 판의 파일이 섞이지 않게
 await Promise.race([fresh(),new Promise(f=>setTimeout(f,12e3))]);
-srv.listen(PORT,()=>{console.log(`제주 라이프 한림: http://localhost:${PORT}`);process.send?.({t:'up'})});
+srv.listen(PORT,()=>{console.log(`제주 라이프: http://localhost:${PORT}`);process.send?.({t:'up'})});
 setInterval(fresh,EVERY).unref();
 // 지킴이에게 지금 몇 명인지 알려 줌. 지킴이가 사라지면 함께 꺼짐
 process.on('message',m=>{if(m?.t=='n')process.send({t:'n',n:wss.clients.size})});
