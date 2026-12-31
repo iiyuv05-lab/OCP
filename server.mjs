@@ -1,12 +1,12 @@
 // 지킴이: 실제 서버(core.mjs)를 켜고, 저장소의 정해진 가지에 새 서버 코드가 올라오면 스스로 받아 바꿔 켬
 // 이 덕분에 게임 파일도 서버 코드도 다시 올리는 단추를 누를 필요가 없음
-// 새 코드가 켜지지 않으면 쓰던 코드로 돌아감. 사람이 놀고 있으면 비거나 30분이 지날 때까지 기다림
+// 새 코드가 켜지지 않으면 쓰던 코드로 돌아감. 사람이 놀고 있으면 모두 나갈 때까지(길어도 6시간) 기다림
 import fs from 'node:fs';
 import path from 'node:path';
 import {fork} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-const HERE=path.dirname(fileURLToPath(import.meta.url)),SRC=process.env.PULL_FROM||'https://raw.githubusercontent.com/iiyuv05-lab/OCP/jeju-life-web',EVERY=+process.env.PULL_EVERY||18e4,WAIT=+process.env.SWAP_WAIT||18e5,UP=+process.env.UP_WAIT||3e4;
+const HERE=path.dirname(fileURLToPath(import.meta.url)),SRC=process.env.PULL_FROM||'https://raw.githubusercontent.com/iiyuv05-lab/OCP/jeju-life-web',EVERY=+process.env.PULL_EVERY||18e4,WAIT=+process.env.SWAP_WAIT||216e5,UP=+process.env.UP_WAIT||3e4;
 const sha=b=>createHash('sha256').update(b).digest('hex'),nap=t=>new Promise(f=>setTimeout(f,t)),RUN=path.join(HERE,'run');
 let base={f:path.join(HERE,'core.mjs'),n:0};base.sha=sha(fs.readFileSync(base.f));try{base.n=JSON.parse(fs.readFileSync(path.join(HERE,'game.json'))).n||0}catch{}
 let cur=base,kid=null,next=null,nt=0,busy=0,off=0;const bad=new Set();
