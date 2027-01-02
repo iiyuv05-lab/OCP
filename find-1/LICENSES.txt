@@ -1,0 +1,20 @@
+찾는 AI에 쓴 것과 사용 조건 (2027-01-02 확인)
+
+1. see1.bin, see2.bin: TinyCLIP (auto ViT-45M/32 Text-18M, LAION+YFCC-400M). Microsoft. MIT License.
+   https://github.com/microsoft/Cream/tree/main/TinyCLIP
+   가중치를 ONNX로 옮기고 8비트로 줄였음. 글 쪽 모델은 만들 때만 쓰고 넣지 않음.
+   Copyright (c) Microsoft Corporation.
+2. words.json, words.bin: 낱말.txt를 위 모델의 글 쪽으로 바꾼 숫자.
+3. body.bin: NSFWJS mobilenet_v2_mid. Infinite Red. MIT License. https://github.com/infinitered/nsfwjs
+   ONNX로 옮기고 8비트로 둠. Copyright (c) 2019 Infinite Red, Inc.
+4. face.bin: YuNet (libfacedetection.train). BSD 3-Clause License. https://github.com/ShiqiYu/libfacedetection.train
+   Copyright (c) 2022-2026, Shiqi Yu <shiqi.yu@gmail.com>. All rights reserved.
+5. who.bin: dlib face recognition resnet model v1. Davis King. CC0 1.0 (public domain). https://github.com/davisking/dlib-models
+   @vladmandic/face-api(MIT)의 8비트 파일을 ONNX로 옮겼음. Copyright (c) Vladimir Mandic, 2018 Vincent Mühler.
+6. ort.js, ort-wasm.js, ort-wasm.bin: onnxruntime-web 1.31.1. Microsoft. MIT License. Copyright (c) Microsoft Corporation.
+
+MIT License
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+BSD 3-Clause License
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met: 1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer. 2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution. 3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
