@@ -96,6 +96,14 @@ let ntT=0;const ntSave=()=>{clearTimeout(ntT);ntT=setTimeout(()=>fs.writeFile(NF
 export const note=(v,o)=>{const S=(x,n)=>String(x??'').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g,'').slice(0,n),N=(x,a,b)=>typeof x=='number'&&isFinite(x)?Math.max(a,Math.min(b,x)):0;if(!v||typeof v!='object'||!/^[a-z0-9]{8,20}$/.test(v.id||''))return null;const t=S(v.t,400).trim();if(!t)return null;return{id:v.id,t,n:S(v.n,12)||'이웃',k:['fix','idea','good'].includes(v.k)?v.k:'fix',s:S(v.s,60),w:S(v.w,60),p:S(v.p,220),e:S(v.e,60),x:N(v.x,0,1),y:N(v.y,0,1),...(Array.isArray(v.g)?{g:v.g.slice(0,2).map(n=>Math.round(N(n,-9e3,9e3)))}:{}),vw:N(v.vw,0,9e3)|0,vh:N(v.vh,0,9e3)|0,v:N(v.v,0,999)|0,d:Math.min(Date.now()+6e4,N(v.d,1.7e12,4e12)),o:o||S(v.o,24)}};
 const notes=b=>{const me=/^[a-z0-9]{20,40}$/.test(b.k||'')?createHash('sha256').update('note|'+b.k).digest('hex').slice(0,16):'';if(b.del){const n=nt.l.get(b.del);if(n&&n.o==me&&me){nt.l.delete(n.id);nt.x.add(n.id)}else if(!n&&/^[a-z0-9]{8,20}$/.test(b.del))nt.x.add(b.del)}for(const i of(Array.isArray(b.x)?b.x:[]).slice(0,60))if(/^[a-z0-9]{8,20}$/.test(i)&&!nt.l.has(i))nt.x.add(i);const my=new Set(Array.isArray(b.my)?b.my:(b.l||[]).map(n=>n?.id));for(const v of(Array.isArray(b.l)?b.l:[]).slice(0,40)){const n=note(v,my.has(v?.id)?me:'');if(!n||nt.x.has(n.id)||nt.l.has(n.id))continue;nt.l.set(n.id,n);if(nt.l.size>500)nt.l.delete(nt.l.keys().next().value)}while(nt.x.size>400)nt.x.delete(nt.x.values().next().value);ntSave()};
 const ntOut=()=>({l:[...nt.l.values()].sort((a,b)=>b.d-a.d),x:[...nt.x]});
+// ---------- '여행 가게'(시험판)에서 담거나 신청해 본 수
+// 칸 이름과 수만 둠. 누가 눌렀는지(주소, 이름, 계정)는 두지도 적지도 않음. 지금 수는 /api/want
+// 서버가 잠들었다 깨면 기억이 비므로 켜질 때마다 새 묶음으로 세고, 지난 묶음의 수는 게임 화면들이 되돌려 줌. 묶음마다 큰 쪽만 써서 두 번 더해지지 않음. 그래도 어림 수이고, 정확한 것은 기록(Logs)의 '관심' 줄
+const WK=['esim','car','guide','pet','play','bag','snap'],WF=path.join(process.env.TMPDIR||'/tmp','jeju-want.json');let wt={id:randomBytes(4).toString('hex'),s:{}};
+const wtMix=s=>{let n=Object.keys(wt.s).length;for(const[i,m]of Object.entries(s&&typeof s=='object'?s:{}).slice(0,200)){if(!/^[0-9a-f]{8}$/.test(i)||i==wt.id||!m||typeof m!='object'||!wt.s[i]&&n>=200)continue;for(const k of WK)if(Number.isSafeInteger(m[k])&&m[k]>0&&m[k]<=500&&m[k]>(wt.s[i]?.[k]||0)){if(!wt.s[i]){wt.s[i]={};n++}wt.s[i][k]=m[k]}}};
+try{wtMix(JSON.parse(fs.readFileSync(WF)))}catch{}
+const wtSum=()=>Object.fromEntries(WK.map(k=>[k,Object.values(wt.s).reduce((a,m)=>a+(m[k]||0),0)]));
+const want=b=>{wtMix(b?.s);const K=[...new Set(Array.isArray(b?.k)?b.k:[])].filter(k=>WK.includes(k));if(K.length){const o=wt.s[wt.id]||(wt.s[wt.id]={});for(const k of K)o[k]=(o[k]||0)+1;const n=wtSum();console.log('관심 '+K.map(k=>k+' '+n[k]).join(', '))}fs.writeFile(WF,JSON.stringify(wt.s),()=>{});return wt.s};
 // ---------- 실시간 값
 // 서버가 받아 두고 게임은 /api/live 만 읽음. 찾는 사람이 있을 때만 받으므로 잠든 서버를 깨우지 않음. 기억에만 두고, 잠들었다 깨면 처음부터 다시 받음
 // 값마다 ob(잰 때)와 got(받은 때)를 함께 줌. st: ok 새 값, old 오래된 값(잰 때를 꼭 보여 줌), none 없음(d는 비움. 지어낸 값을 주지 않음)
@@ -286,6 +294,7 @@ async function aiTalk(q,b){if(b.ok14!==1)return[403,{e:'age'}];
   const o=b.who[0]=='t'?{...r.val,fix:'',why:''}:r.val;s.h.push({r:'u',t:'PLAYER SAYS\n'+t},{r:'a',t:JSON.stringify({...o,src:[]})});s.h=s.h.slice(-12);return[200,{sid:id,...o,src:o.src.map(i=>[G_[i-1][0],G_[i-1][2]]),tier:r.tier}]}finally{s.on=0}}
 async function api(q,r){const u=new URL(q.url,'http://x'),p=u.pathname,C=cookies(q),me=KEY&&C.jl_s?unseal(C.jl_s):null,ok=me&&me.x>Date.now()?me:null;try{
   if(p=='/api/notes'&&q.method!='POST')return J(r,200,ntOut());
+  if(p=='/api/want'&&q.method!='POST')return J(r,200,{n:wtSum()});
   if(p=='/api/news'){if(many(q,30))return J(r,429,{e:'many'});if(Date.now()-nws.at>(nws.l.length?12e5:12e4))await news();return J(r,200,{at:nws.at,l:nws.l})}
   if(p=='/api/ai'){if(many(q,60))return J(r,429,{e:'many'});return J(r,200,aiShow())}
   if(p=='/api/ai/try'){if(many(q,60))return J(r,429,{e:'many'});return J(r,...aiTry())}
@@ -306,6 +315,7 @@ async function api(q,r){const u=new URL(q.url,'http://x'),p=u.pathname,C=cookies
       if(f&&j&&'base' in j&&A.at&&A.at!=String(j.base)&&A.dev!=dv)return J(r,409,{e:'newer'});
       const m='jl'+randomBytes(9).toString('hex'),meta=JSON.stringify(f?{appProperties:{at,dev:dv}}:{name:SAVE,parents:['appDataFolder'],appProperties:{at,dev:dv}}),mp=`--${m}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${m}\r\ncontent-type: application/json\r\n\r\n${b}\r\n--${m}--`;
       await drive(ok,f?`/upload/drive/v3/files/${f.id}?uploadType=multipart`:'/upload/drive/v3/files?uploadType=multipart',{method:f?'PATCH':'POST',headers:{'content-type':'multipart/related; boundary='+m},body:mp});return J(r,200,{ok:true,at:Date.now()})}
+    if(p=='/api/want'){if(many(q,20))return J(r,429,{e:'many'});return J(r,200,{s:want(JSON.parse(await body(q,3e4)))})}
     if(p=='/api/say'){if(many(q,8))return J(r,429,{e:'many'});await say(JSON.parse(await body(q,6e3)));return J(r,200,{ok:true})}
     if(p=='/api/notes'){if(many(q,40))return J(r,429,{e:'many'});notes(JSON.parse(await body(q,6e4)));return J(r,200,ntOut())}
     if(p=='/api/ai/plan'){if(many(q,40))return J(r,429,{e:'many'});const[c,o]=await aiPlan(q,JSON.parse(await body(q,4e3)));return J(r,c,o)}
